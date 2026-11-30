@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="輸入 D2 Path Master 在奧術聖殿傳送點顯示的編號，算出召喚者所在的方向。">
+<title>奧術聖殿羅盤</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+html, body { margin: 0; }
+[hidden] { display: none !important; }
+/* Layout: one working panel — input and verdict on the left, isometric bridge compass on the right; stacks on phones. Deliberate single dark look (the Sanctuary's violet void). */
+:root {
+  --void: #110e1b;        /* page ground: the void around the platforms */
+  --stone: #1b1729;       /* panel: platform stone */
+  --stone-2: #241f36;     /* raised stone, inputs */
+  --line: #3b3456;        /* bridge edges, rules */
+  --fg: #ece7f7;          /* body text */
+  --muted: #a69dc2;       /* secondary text */
+  --rune: #9b86e6;        /* arcane violet accent */
+  --glow: #f3d35e;        /* the mod's receiver-yellow arrow */
+  --glow-dim: rgba(243, 211, 94, 0.16);
+  --error: #ff8f86;
+  --font-display: "Cinzel", "Times New Roman", serif;
+  --font-body: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--void);
+  background-image: radial-gradient(ellipse 80% 60% at 50% 0%, #1d1631 0%, var(--void) 70%);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.6;
+  min-height: 100%;
+}
+.wrap {
+  max-width: 960px;
+  margin: 0 auto;
+  padding-block: 40px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid;
+  gap: 28px;
+}
+header { display: grid; gap: 6px; }
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: var(--rune);
+  text-transform: uppercase;
+}
+h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(28px, 5vw, 40px);
+  letter-spacing: 0.04em;
+  text-wrap: balance;
+}
+h1 .zh { font-family: var(--font-body); font-weight: 700; letter-spacing: 0.08em; }
+.lede { margin: 0; color: var(--muted); max-width: 60ch; }
+
+.panel {
+  background: var(--stone);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 28px;
+  align-items: center;
+}
+@media (max-width: 720px) { .panel { grid-template-columns: minmax(0, 1fr); padding: 18px; } }
+
+.entry { display: grid; gap: 22px; min-width: 0; }
+.field { display: grid; gap: 8px; }
+label { font-weight: 500; }
+.hint { font-size: 13px; color: var(--muted); }
+input[type="text"] {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 26px;
+  letter-spacing: 0.04em;
+  color: var(--fg);
+  background: var(--stone-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-variant-numeric: tabular-nums;
+}
+input[type="text"]:focus-visible { outline: 2px solid var(--rune); outline-offset: 2px; border-color: var(--rune); }
+input[aria-invalid="true"] { border-color: var(--error); }
+.error { color: var(--error); font-size: 13px; min-height: 1.4em; margin: 0; }
+.sample { font-size: 13px; color: var(--muted); }
+.sample button {
+  font: inherit; color: var(--rune); background: none; border: 0; padding: 0;
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.sample button:focus-visible { outline: 2px solid var(--rune); outline-offset: 2px; border-radius: 3px; }
+
+.verdict { display: grid; gap: 4px; }
+.verdict .k { font-size: 13px; color: var(--muted); letter-spacing: 0.06em; }
+.verdict .v { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.dir-name { font-size: 56px; font-weight: 700; line-height: 1.05; color: var(--glow); text-shadow: 0 0 24px var(--glow-dim); }
+.dir-arrow { font-size: 44px; line-height: 1; color: var(--glow); }
+.dir-screen { color: var(--muted); }
+.verdict .scope { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.verdict.empty .dir-name, .verdict.empty .dir-arrow { color: var(--line); text-shadow: none; }
+
+.compass { min-width: 0; }
+.compass svg { width: 100%; height: auto; display: block; max-width: 100%; }
+.bridge { stroke: var(--line); stroke-width: 14; stroke-linecap: round; transition: stroke 200ms ease; }
+.bridge-core { stroke: var(--stone); stroke-width: 6; stroke-linecap: round; }
+.bridge.on { stroke: var(--glow); filter: drop-shadow(0 0 6px rgba(243, 211, 94, 0.55)); }
+.pad { fill: var(--stone-2); stroke: var(--line); stroke-width: 2; transition: stroke 200ms ease, fill 200ms ease; }
+.pad.on { stroke: var(--glow); fill: #2e2830; }
+.wp { fill: var(--stone-2); stroke: var(--rune); stroke-width: 2; }
+.wp-rune { fill: var(--rune); }
+.arm-label { fill: var(--muted); font-family: var(--font-body); font-size: 15px; font-weight: 500; }
+.arm-label.on { fill: var(--glow); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .bridge, .pad { transition: none; } }
+
+details {
+  background: var(--stone);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 4px 20px;
+}
+summary { cursor: pointer; padding: 14px 0; font-weight: 500; }
+summary:focus-visible { outline: 2px solid var(--rune); outline-offset: 2px; border-radius: 4px; }
+.steps { display: grid; gap: 0; padding-bottom: 16px; }
+.step {
+  display: grid;
+  grid-template-columns: minmax(0, 15em) minmax(0, 1fr);
+  gap: 4px 18px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 560px) { .step { grid-template-columns: minmax(0, 1fr); } }
+.step .f { color: var(--muted); font-family: var(--font-mono); font-size: 13px; }
+.step .val { font-family: var(--font-mono); font-size: 14px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.ok { color: #9be3a4; }
+.bad { color: var(--error); }
+
+.notes { display: grid; gap: 10px; color: var(--muted); font-size: 14px; }
+.notes h2 { margin: 0; font-size: 15px; color: var(--fg); font-weight: 500; letter-spacing: 0.04em; }
+.notes ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; max-width: 70ch; }
+code { font-family: var(--font-mono); font-size: 0.92em; color: var(--fg); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="eyebrow">D2R · 第二幕 · Arcane Sanctuary</span>
+    <h1><span class="zh">奧術聖殿羅盤</span></h1>
+    <p class="lede">輸入 D2 Path Master 顯示在傳送點上的編號，算出召喚者在哪一條橋的盡頭。</p>
+  </header>
+
+  <section class="panel" aria-label="計算器">
+    <div class="entry">
+      <div class="field">
+        <label for="seed">傳送點上顯示的編號</label>
+        <input type="text" id="seed" inputmode="numeric" autocomplete="off" spellcheck="false" value="1234567890" aria-describedby="seed-hint seed-error">
+        <span class="hint" id="seed-hint">十進位整數 0 – 4294967295。也可以輸入 0x 開頭的十六進位。</span>
+        <p class="error" id="seed-error" role="alert"></p>
+        <span class="sample" id="sample-note">目前是範例值。<button type="button" id="clear">清空並輸入自己的編號</button></span>
+      </div>
+
+      <div class="verdict" id="verdict" aria-live="polite">
+        <span class="k">召喚者在</span>
+        <div class="v">
+          <span class="dir-name" id="dir-name">—</span>
+          <span class="dir-arrow" id="dir-arrow" aria-hidden="true"></span>
+        </div>
+        <span class="dir-screen" id="dir-screen">&nbsp;</span>
+        <span class="scope">這裡只負責從編號算出方向；怎麼取得地圖種子碼是另一個問題。</span>
+      </div>
+    </div>
+
+    <div class="compass">
+      <svg viewBox="0 0 340 236" role="img" aria-labelledby="compass-title">
+        <title id="compass-title">奧術聖殿四條橋的示意圖，召喚者所在的橋會亮起</title>
+        <!-- bridges: center waypoint (170,118) to the four isometric corners -->
+        <g>
+          <line class="bridge" data-arm="1" x1="170" y1="118" x2="62"  y2="58"/>
+          <line class="bridge" data-arm="2" x1="170" y1="118" x2="278" y2="58"/>
+          <line class="bridge" data-arm="0" x1="170" y1="118" x2="62"  y2="178"/>
+          <line class="bridge" data-arm="3" x1="170" y1="118" x2="278" y2="178"/>
+          <line class="bridge-core" x1="170" y1="118" x2="62"  y2="58"/>
+          <line class="bridge-core" x1="170" y1="118" x2="278" y2="58"/>
+          <line class="bridge-core" x1="170" y1="118" x2="62"  y2="178"/>
+          <line class="bridge-core" x1="170" y1="118" x2="278" y2="178"/>
+        </g>
+        <!-- end platforms (isometric diamonds) -->
+        <polygon class="pad" data-arm="1" points="62,40 94,58 62,76 30,58"/>
+        <polygon class="pad" data-arm="2" points="278,40 310,58 278,76 246,58"/>
+        <polygon class="pad" data-arm="0" points="62,160 94,178 62,196 30,178"/>
+        <polygon class="pad" data-arm="3" points="278,160 310,178 278,196 246,178"/>
+        <!-- waypoint -->
+        <polygon class="wp" points="170,96 210,118 170,140 130,118"/>
+        <polygon class="wp-rune" points="170,110 184,118 170,126 156,118"/>
+        <!-- labels -->
+        <text class="arm-label" data-arm="1" x="62"  y="24"  text-anchor="middle">西 ↖</text>
+        <text class="arm-label" data-arm="2" x="278" y="24"  text-anchor="middle">北 ↗</text>
+        <text class="arm-label" data-arm="0" x="62"  y="222" text-anchor="middle">南 ↙</text>
+        <text class="arm-label" data-arm="3" x="278" y="222" text-anchor="middle">東 ↘</text>
+      </svg>
+    </div>
+  </section>
+
+  <details id="details">
+    <summary>計算過程</summary>
+    <div class="steps">
+      <div class="step"><span class="f">N</span><span class="val" id="v-n">—</span></div>
+      <div class="step"><span class="f">p = (A·N + 740) mod 2³²</span><span class="val" id="v-p">—</span></div>
+      <div class="step"><span class="f">S₀ = 666·2³² + p</span><span class="val" id="v-s0">—</span></div>
+      <div class="step"><span class="f">S₆₃ = A⁶³·S₀ mod M</span><span class="val" id="v-s63">—</span></div>
+      <div class="step"><span class="f">方向 = S₆₃ mod 4</span><span class="val" id="v-d">—</span></div>
+      <div class="step"><span class="f">平台變體 = (A²·S₀ mod M) mod 4</span><span class="val" id="v-var">—</span></div>
+      <div class="step"><span class="f">逐步模擬 63 次核對</span><span class="val" id="v-check">—</span></div>
+      <div class="step"><span class="f">常數</span><span class="val">A = 0x6AC690C5，M = A·2³² − 1 = 7693996189192028159</span></div>
+    </div>
+  </details>
+
+  <section class="notes" aria-labelledby="notes-h">
+    <h2 id="notes-h">結果的依據</h2>
+    <ul>
+      <li>公式從 D2 Path Master v1.0.0 的光照與箭頭著色器反組譯而來，算出的方向就是 mod 會顯示的那支箭頭。</li>
+      <li>D2 的隨機數 <code>lo·A + hi</code> 等價於模 M 的乘法，所以「擲 63 次」可以直接寫成乘一次 A⁶³。</li>
+      <li>「第 63 次隨機數決定召喚者方向」是 mod 作者的模型，還沒有對照遊戲本體驗證。</li>
+      <li>方向依 mod 的箭頭貼圖：0 南 ↙、1 西 ↖、2 北 ↗、3 東 ↘。箭頭在遊戲畫面上有沒有被翻轉，還沒有實機確認。</li>
+      <li>平台變體只作自我檢查：如果和那一局傳送點平台的樣式對不上，表示編號輸入錯了。</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var A = 0x6AC690C5n, T = 1n << 32n, M = A * T - 1n;
+  var DIRS = [
+    { name: "南", arrow: "↙", screen: "畫面左下方的橋" },
+    { name: "西", arrow: "↖", screen: "畫面左上方的橋" },
+    { name: "北", arrow: "↗", screen: "畫面右上方的橋" },
+    { name: "東", arrow: "↘", screen: "畫面右下方的橋" }
+  ];
+
+  function modpow(b, e, m) {
+    var r = 1n; b %= m;
+    while (e > 0n) { if (e & 1n) r = r * b % m; b = b * b % m; e >>= 1n; }
+    return r;
+  }
+  var A63 = modpow(A, 63n, M), A2 = modpow(A, 2n, M);
+
+  function compute(N) {
+    var p = (A * N + 740n) % T;
+    var S0 = 666n * T + p;
+    var S63 = A63 * S0 % M;
+    var dir = Number(S63 % 4n);
+    var variant = Number((A2 * S0 % M) % 4n);
+    // independent check: run the game's multiply-with-carry generator step by step
+    var lo = p, hi = 666n;
+    for (var i = 0; i < 63; i++) { var x = lo * A + hi; lo = x % T; hi = x / T; }
+    var stepDir = Number(lo % 4n);
+    return { p: p, S0: S0, S63: S63, dir: dir, variant: variant, agree: stepDir === dir && (hi * T + lo) === S63 };
+  }
+
+  function parse(text) {
+    var s = text.replace(/[\s,_]/g, "");
+    if (s === "") return { empty: true };
+    var n;
+    if (/^0x[0-9a-f]+$/i.test(s)) n = BigInt(s);
+    else if (/^[0-9]+$/.test(s)) n = BigInt(s);
+    else return { error: "只能輸入數字（十進位，或 0x 開頭的十六進位）。" };
+    if (n > 4294967295n) return { error: "超出範圍：編號最大是 4294967295（32 位元）。請確認有沒有多打一位數。" };
+    return { value: n };
+  }
+
+  var input = document.getElementById("seed");
+  var err = document.getElementById("seed-error");
+  var verdict = document.getElementById("verdict");
+  var sampleNote = document.getElementById("sample-note");
+  var isSample = true;
+
+  function setArms(dir) {
+    document.querySelectorAll("[data-arm]").forEach(function (el) {
+      el.classList.toggle("on", dir !== null && Number(el.getAttribute("data-arm")) === dir);
+    });
+  }
+  function setText(id, t) { document.getElementById(id).textContent = t; }
+
+  function clearResult() {
+    verdict.classList.add("empty");
+    setText("dir-name", "—"); setText("dir-arrow", ""); setText("dir-screen", " ");
+    ["v-n", "v-p", "v-s0", "v-s63", "v-d", "v-var", "v-check"].forEach(function (id) { setText(id, "—"); });
+    document.getElementById("v-check").className = "val";
+    setArms(null);
+  }
+
+  function update() {
+    var r = parse(input.value);
+    if (r.empty) { err.textContent = ""; input.removeAttribute("aria-invalid"); clearResult(); return; }
+    if (r.error) { err.textContent = r.error; input.setAttribute("aria-invalid", "true"); clearResult(); return; }
+    err.textContent = ""; input.removeAttribute("aria-invalid");
+    var c = compute(r.value), d = DIRS[c.dir];
+    verdict.classList.remove("empty");
+    setText("dir-name", d.name); setText("dir-arrow", d.arrow);
+    setText("dir-screen", d.screen + "（mod 的 " + "swne"[c.dir] + " 箭頭，編號 " + c.dir + "）");
+    setText("v-n", r.value.toString() + "  (0x" + r.value.toString(16).toUpperCase().padStart(8, "0") + ")");
+    setText("v-p", c.p.toString() + "  (0x" + c.p.toString(16).toUpperCase().padStart(8, "0") + ")");
+    setText("v-s0", c.S0.toString());
+    setText("v-s63", c.S63.toString());
+    setText("v-d", c.dir + " → " + d.name + " " + d.arrow);
+    setText("v-var", String(c.variant));
+    var chk = document.getElementById("v-check");
+    chk.textContent = c.agree ? "一致" : "不一致（請回報）";
+    chk.className = "val " + (c.agree ? "ok" : "bad");
+    setArms(c.dir);
+  }
+
+  input.addEventListener("input", function () {
+    if (isSample) { isSample = false; sampleNote.hidden = true; }
+    update();
+  });
+  document.getElementById("clear").addEventListener("click", function () {
+    input.value = ""; isSample = false; sampleNote.hidden = true; update(); input.focus();
+  });
+
+  update();
+})();
+</script>
+</body>
+</html>
