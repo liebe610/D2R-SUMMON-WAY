@@ -1,6 +1,6 @@
 # D2R-SUMMON-WAY
 
-奧術聖殿羅盤：輸入 D2 Path Master 顯示在暗黑破壞神 II：獄火重生（D2R）第二幕奧術聖殿傳送點上的編號，算出召喚者在哪一條橋的盡頭。
+祕法聖殿羅盤：輸入 D2 Path Master 顯示在暗黑破壞神 II：獄火重生（D2R）第二幕祕法聖殿傳送點上的編號，算出召喚者在哪一條橋的盡頭。
 
 **線上使用：** https://liebe610.github.io/D2R-SUMMON-WAY/
 
